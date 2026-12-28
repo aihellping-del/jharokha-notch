@@ -1,9 +1,9 @@
-# Jharokha v0.9 - Pure Black design - Bina Install wala notch (khud-update button ke saath)
+# Jharokha v1.0 - Theme system: Pure Black / Notch / Jade / Breathe - Bina Install wala notch (khud-update button ke saath)
 # Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
 # Band karna ho to khule panel me upar daayein X dabao.
 
 $ErrorActionPreference = 'Stop'
-$script:JharokhaVersion = '0.9'
+$script:JharokhaVersion = '1.0'
 $script:UpdateBase = 'https://raw.githubusercontent.com/aihellping-del/jharokha-notch/main/'
 
 try {
@@ -33,6 +33,14 @@ public static class JharokhaKeys {
     $notesDir = Join-Path $env:APPDATA 'Jharokha'
     if (-not (Test-Path $notesDir)) { New-Item -ItemType Directory -Path $notesDir | Out-Null }
     $notesPath = Join-Path $notesDir 'notes.txt'
+    $settingsPath = Join-Path $notesDir 'settings.json'
+    $script:theme = 'Notch'
+    if (Test-Path $settingsPath) {
+        try { $script:theme = (Get-Content $settingsPath -Raw | ConvertFrom-Json).theme } catch { }
+    }
+    function Save-Settings {
+        try { @{ theme = $script:theme } | ConvertTo-Json | Set-Content $settingsPath } catch { }
+    }
 
     $script:expanded = $false
     $script:mouseOutSince = $null
@@ -139,16 +147,17 @@ public static class JharokhaKeys {
     })
 
     # Tabs
-    $tabNames = @('Timer', 'Clipboard', 'Music', 'Notes')
+    $tabNames = @('Timer', 'Clipboard', 'Music', 'Notes', 'Theme')
     $tabBtns = @{}
     $panels = @{}
     $x = 14
     foreach ($name in $tabNames) {
-        $tb = New-Btn $name $x 38 94 30
+        $tb = New-Btn $name $x 38 74 30
+        $tb.Font = New-Object System.Drawing.Font('Segoe UI', 9)
         $tb.Tag = $name
         $tabBtns[$name] = $tb
         $panel.Controls.Add($tb)
-        $x += 100
+        $x += 79
 
         $p = New-Object System.Windows.Forms.Panel
         $p.Location = New-Object System.Drawing.Point(14, 76)
@@ -388,6 +397,46 @@ public static class JharokhaKeys {
     })
 
 
+
+    # ---------- Theme tab ----------
+    $thp = $panels['Theme']
+    $themeHint = New-Object System.Windows.Forms.Label
+    $themeHint.Text = 'Design chuno, turant badal jayega. Yaad bhi rahega.'
+    $themeHint.Location = New-Object System.Drawing.Point(0, 2)
+    $themeHint.Size = New-Object System.Drawing.Size(392, 22)
+    $themeHint.TextAlign = 'MiddleCenter'
+    $themeHint.ForeColor = [System.Drawing.Color]::FromArgb(170, 170, 170)
+    $themeHint.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $thp.Controls.Add($themeHint)
+    $themeBtns = @{}
+    $tx = 6; $ty = 34
+    foreach ($tn in @('Pure Black', 'Notch', 'Jade', 'Breathe')) {
+        $b = New-Btn $tn $tx $ty 186 52
+        $b.Tag = $tn
+        $b.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
+        $b.Add_Click({ param($sender,$e) Apply-Theme $sender.Tag })
+        $thp.Controls.Add($b)
+        $themeBtns[$tn] = $b
+        $tx += 194
+        if ($tx -gt 300) { $tx = 6; $ty += 60 }
+    }
+    function Apply-Theme($name) {
+        $script:theme = $name
+        Save-Settings
+        switch ($name) {
+            'Pure Black' { $form.BackColor = [System.Drawing.Color]::Black; $panel.BackColor = [System.Drawing.Color]::Black; $form.Opacity = 1.0 }
+            'Notch'      { $form.BackColor = [System.Drawing.Color]::Black; $panel.BackColor = [System.Drawing.Color]::Black; $form.Opacity = 1.0 }
+            'Jade'       { $form.BackColor = [System.Drawing.Color]::Black; $panel.BackColor = [System.Drawing.Color]::Black; $form.Opacity = 1.0 }
+            'Breathe'    { $form.BackColor = [System.Drawing.Color]::Black; $panel.BackColor = [System.Drawing.Color]::Black; $form.Opacity = 1.0 }
+        }
+        foreach ($k in $themeBtns.Keys) {
+            if ($k -eq $name) { $themeBtns[$k].BackColor = [System.Drawing.Color]::FromArgb(10, 132, 255) }
+            else { $themeBtns[$k].BackColor = [System.Drawing.Color]::FromArgb(28, 28, 30) }
+        }
+        $collapsed.Visible = ($name -ne 'Jade') -and (-not $script:expanded)
+        $form.Invalidate()
+    }
+
     # Notch ki shakal - screen ke kinare se nikla hua, ghumaavdaar
     function Set-NotchShape {
         $w = $form.Width; $h = $form.Height
@@ -424,7 +473,7 @@ public static class JharokhaKeys {
         if (-not $script:expanded) { return }
         $script:expanded = $false
         $panel.Visible = $false
-        $collapsed.Visible = $true
+        $collapsed.Visible = ($script:theme -ne 'Jade')
         $form.Size = New-Object System.Drawing.Size(190, 34)
         $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
         $form.Location = New-Object System.Drawing.Point([int](($s.Width - $form.Width) / 2), 0)
@@ -439,14 +488,37 @@ public static class JharokhaKeys {
         param($sender, $e)
         if ($script:notchPath) {
             $e.Graphics.SmoothingMode = 'AntiAlias'
-            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(90, 255, 255, 255), 1)
+            if ($script:theme -eq 'Breathe') {
+                $glow = [int](120 + 100 * [Math]::Sin((Get-Date).TimeOfDay.TotalSeconds * 2.2))
+                $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb($glow, 120, 180, 255), 2)
+            } elseif ($script:theme -eq 'Pure Black') {
+                $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(40, 255, 255, 255), 1)
+            } else {
+                $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(90, 255, 255, 255), 1)
+            }
             $e.Graphics.DrawPath($pen, $script:notchPath)
             $pen.Dispose()
+            if ($script:theme -eq 'Jade' -and -not $script:expanded) {
+                $pos = [System.Windows.Forms.Cursor]::Position
+                $dist = [Math]::Abs($pos.X - ($form.Left + $form.Width / 2)) + [Math]::Abs($pos.Y - 20)
+                $open = [Math]::Max(0.15, [Math]::Min(1.0, 1.4 - $dist / 500.0))
+                foreach ($ex in @(($form.Width / 2 - 34), ($form.Width / 2 + 12))) {
+                    $eh = 16 * $open
+                    $eyeBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(80, 230, 140))
+                    $e.Graphics.FillEllipse($eyeBrush, $ex, (17 - $eh / 2), 22, $eh)
+                    $eyeBrush.Dispose()
+                    $pw = 3 + 5 * $open
+                    $pupilBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Black)
+                    $e.Graphics.FillEllipse($pupilBrush, ($ex + 11 - $pw / 2), (17 - $eh / 2), $pw, $eh)
+                    $pupilBrush.Dispose()
+                }
+            }
         }
     })
 
     Select-Tab 'Timer'
     Set-NotchShape
+    Apply-Theme $script:theme
 
     # Har 200ms: mouse kahan hai, timer, ghadi, clipboard
     $tick = New-Object System.Windows.Forms.Timer
@@ -466,6 +538,7 @@ public static class JharokhaKeys {
                 }
             }
 
+            if ($script:theme -eq 'Breathe' -or ($script:theme -eq 'Jade' -and -not $script:expanded)) { $form.Invalidate() }
             $now = Get-Date
             if ($script:stopwatchMode -and $script:stopwatch.IsRunning) {
                 $timerDisplay.Text = Format-Time $script:stopwatch.Elapsed
@@ -487,14 +560,37 @@ public static class JharokhaKeys {
         param($sender, $e)
         if ($script:notchPath) {
             $e.Graphics.SmoothingMode = 'AntiAlias'
-            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(90, 255, 255, 255), 1)
+            if ($script:theme -eq 'Breathe') {
+                $glow = [int](120 + 100 * [Math]::Sin((Get-Date).TimeOfDay.TotalSeconds * 2.2))
+                $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb($glow, 120, 180, 255), 2)
+            } elseif ($script:theme -eq 'Pure Black') {
+                $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(40, 255, 255, 255), 1)
+            } else {
+                $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(90, 255, 255, 255), 1)
+            }
             $e.Graphics.DrawPath($pen, $script:notchPath)
             $pen.Dispose()
+            if ($script:theme -eq 'Jade' -and -not $script:expanded) {
+                $pos = [System.Windows.Forms.Cursor]::Position
+                $dist = [Math]::Abs($pos.X - ($form.Left + $form.Width / 2)) + [Math]::Abs($pos.Y - 20)
+                $open = [Math]::Max(0.15, [Math]::Min(1.0, 1.4 - $dist / 500.0))
+                foreach ($ex in @(($form.Width / 2 - 34), ($form.Width / 2 + 12))) {
+                    $eh = 16 * $open
+                    $eyeBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(80, 230, 140))
+                    $e.Graphics.FillEllipse($eyeBrush, $ex, (17 - $eh / 2), 22, $eh)
+                    $eyeBrush.Dispose()
+                    $pw = 3 + 5 * $open
+                    $pupilBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Black)
+                    $e.Graphics.FillEllipse($pupilBrush, ($ex + 11 - $pw / 2), (17 - $eh / 2), $pw, $eh)
+                    $pupilBrush.Dispose()
+                }
+            }
         }
     })
 
     Select-Tab 'Timer'
     Set-NotchShape
+    Apply-Theme $script:theme
                 } else {
                     $timerDisplay.Text = Format-Time $script:countdownLeft
                 }
