@@ -1,9 +1,9 @@
-# Jharokha v0.6 - Bina Install wala notch (khud-update button ke saath)
+# Jharokha v0.7 - kaala sheesha design - Bina Install wala notch (khud-update button ke saath)
 # Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
 # Band karna ho to khule panel me upar daayein X dabao.
 
 $ErrorActionPreference = 'Stop'
-$script:JharokhaVersion = '0.6'
+$script:JharokhaVersion = '0.7'
 $script:UpdateBase = 'https://raw.githubusercontent.com/aihellping-del/jharokha-notch/main/'
 
 try {
@@ -70,7 +70,8 @@ public static class JharokhaKeys {
     $form.StartPosition = 'Manual'
     $form.TopMost = $true
     $form.ShowInTaskbar = $false
-    $form.BackColor = [System.Drawing.Color]::Black
+    $form.BackColor = [System.Drawing.Color]::FromArgb(12, 12, 16)
+    $form.Opacity = 0.90
     $form.Size = New-Object System.Drawing.Size(190, 34)
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $form.Location = New-Object System.Drawing.Point([int](($screen.Width - $form.Width) / 2), 0)
@@ -87,7 +88,7 @@ public static class JharokhaKeys {
     # Khula panel
     $panel = New-Object System.Windows.Forms.Panel
     $panel.Dock = 'Fill'
-    $panel.BackColor = [System.Drawing.Color]::Black
+    $panel.BackColor = [System.Drawing.Color]::FromArgb(12, 12, 16)
     $panel.Visible = $false
     $form.Controls.Add($panel)
 
@@ -438,7 +439,7 @@ public static class JharokhaKeys {
         param($sender, $e)
         if ($script:notchPath) {
             $e.Graphics.SmoothingMode = 'AntiAlias'
-            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(110, 255, 255, 255), 1)
+            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(160, 255, 255, 255), 1)
             $e.Graphics.DrawPath($pen, $script:notchPath)
             $pen.Dispose()
         }
@@ -486,7 +487,7 @@ public static class JharokhaKeys {
         param($sender, $e)
         if ($script:notchPath) {
             $e.Graphics.SmoothingMode = 'AntiAlias'
-            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(110, 255, 255, 255), 1)
+            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(160, 255, 255, 255), 1)
             $e.Graphics.DrawPath($pen, $script:notchPath)
             $pen.Dispose()
         }
