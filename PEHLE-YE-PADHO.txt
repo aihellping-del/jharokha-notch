@@ -1,0 +1,49 @@
+JHAROKHA v0.2 - BINA INSTALL WALA (bilkul free, Rs 0)
+======================================================
+
+Screen ke upar beech me chhota kala notch. Mouse le jao, khul jayega.
+Andar 4 tool: Timer, Clipboard, Music, Notes.
+
+Purane wale me .NET SDK download karna pad raha tha - is wale me
+KUCH download ya install nahi karna. Ye Windows ke apne PowerShell
+par chalta hai, jo har Windows laptop me pehle se hota hai.
+
+CHALANA KAISE HAI (sirf 2 kadam)
+--------------------------------
+1. Is ZIP ko laptop par nikalo (right-click -> Extract All).
+2. Folder ke andar "Jharokha-Chalao.bat" par double-click karo.
+   Bas. Upar beech me kala notch aa jayega, uspar ghadi dikhegi.
+
+Agar Windows neele rang ki warning dikhaye ("Windows protected your PC"):
+"More info" par click karo, phir "Run anyway" - ye apna banaya hua hai,
+isiliye Windows pehchanta nahi hai.
+
+ISTEMAL
+-------
+- Khulna: mouse notch par le jao, ya click karo.
+- Band hona: mouse hatao, thodi der me khud band.
+- Poora band: khule panel ke upar-daayein X dabao.
+- Timer: 1/5/10/25 minute ke button, ya apne minute likh kar Set,
+  phir Start. Samay poora hone par awaaz hogi aur panel khul jayega.
+  Stopwatch button se stopwatch mode.
+- Clipboard: jo copy karoge wo list me aayega (zyada se zyada 30).
+  Item par click = wapas copy. Password/OTP jaisi cheez list me
+  NAHI rakhi jati. List app band karte hi saaf ho jati hai.
+- Music: Pichla / Play-Pause / Agla - jo gaana chal raha hai
+  (Spotify, YouTube, koi bhi) usee ko control karte hain.
+- Notes: likho, apne aap save. File sirf tumhare PC par rehti hai:
+  %AppData%\Jharokha\notes.txt - kahin bahar nahi jati.
+
+SACH BAAT
+---------
+Ye yahan banaya gaya hai, lekin Windows par asal me chalna tumhare
+laptop par test karke hi pakka hoga. Kuch atke to jo screen par aaye
+uski screenshot Minu ko bhej do - wahi asal test hai.
+
+TEST ME YE DEKHO
+----------------
+1. Notch upar beech me dikha? Mouse le jaane par khula?
+2. Timer chalaya? Samay poora par awaaz aayi?
+3. Kuch copy karke Clipboard me dikha?
+4. Gaana chala kar Music button kaam kiye?
+5. Notes likh kar band karke dobara khola - note wapas mila?

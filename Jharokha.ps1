@@ -1,0 +1,462 @@
+# Jharokha v0.2 - Bina Install wala notch
+# Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
+# Band karna ho to khule panel me upar daayein X dabao.
+
+$ErrorActionPreference = 'Stop'
+
+try {
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+
+    # Media keys ke liye chhota sa Windows function
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class JharokhaKeys {
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    public static void Send(byte key) {
+        keybd_event(key, 0, 0, UIntPtr.Zero);
+        keybd_event(key, 0, 0x0002, UIntPtr.Zero);
+    }
+}
+"@
+
+    # Ek hi Jharokha chale, do-do nahi
+    $created = $false
+    $mutex = New-Object System.Threading.Mutex($true, 'JharokhaNotchSingle', [ref]$created)
+    if (-not $created) { return }
+
+    $notesDir = Join-Path $env:APPDATA 'Jharokha'
+    if (-not (Test-Path $notesDir)) { New-Item -ItemType Directory -Path $notesDir | Out-Null }
+    $notesPath = Join-Path $notesDir 'notes.txt'
+
+    $script:expanded = $false
+    $script:mouseOutSince = $null
+    $script:countdownLeft = [TimeSpan]::Zero
+    $script:countdownRunning = $false
+    $script:stopwatchMode = $false
+    $script:stopwatch = New-Object System.Diagnostics.Stopwatch
+    $script:lastTick = Get-Date
+    $script:lastClip = ''
+    $script:copyingFromHistory = $false
+    $script:clipHistory = New-Object System.Collections.ArrayList
+
+    function New-Btn($text, $x, $y, $w, $h) {
+        $b = New-Object System.Windows.Forms.Button
+        $b.Text = $text
+        $b.Location = New-Object System.Drawing.Point($x, $y)
+        $b.Size = New-Object System.Drawing.Size($w, $h)
+        $b.FlatStyle = 'Flat'
+        $b.FlatAppearance.BorderSize = 0
+        $b.BackColor = [System.Drawing.Color]::FromArgb(28, 28, 30)
+        $b.ForeColor = [System.Drawing.Color]::White
+        $b.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+        $b.Cursor = 'Hand'
+        return $b
+    }
+
+    function Format-Time($t) {
+        if ($t.TotalHours -ge 1) { return ('{0}:{1:00}:{2:00}' -f [int]$t.TotalHours, $t.Minutes, $t.Seconds) }
+        return ('{0:00}:{1:00}' -f [int]$t.TotalMinutes, $t.Seconds)
+    }
+
+    # ---------- Main window ----------
+    $form = New-Object System.Windows.Forms.Form
+    $form.FormBorderStyle = 'None'
+    $form.StartPosition = 'Manual'
+    $form.TopMost = $true
+    $form.ShowInTaskbar = $false
+    $form.BackColor = [System.Drawing.Color]::Black
+    $form.Size = New-Object System.Drawing.Size(190, 34)
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $form.Location = New-Object System.Drawing.Point([int](($screen.Width - $form.Width) / 2), 0)
+
+    # Band notch par ghadi / timer
+    $collapsed = New-Object System.Windows.Forms.Label
+    $collapsed.Dock = 'Fill'
+    $collapsed.TextAlign = 'MiddleCenter'
+    $collapsed.ForeColor = [System.Drawing.Color]::White
+    $collapsed.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
+    $collapsed.Text = (Get-Date).ToString('hh:mm tt')
+    $form.Controls.Add($collapsed)
+
+    # Khula panel
+    $panel = New-Object System.Windows.Forms.Panel
+    $panel.Dock = 'Fill'
+    $panel.BackColor = [System.Drawing.Color]::Black
+    $panel.Visible = $false
+    $form.Controls.Add($panel)
+
+    $title = New-Object System.Windows.Forms.Label
+    $title.Text = 'Jharokha'
+    $title.Location = New-Object System.Drawing.Point(14, 8)
+    $title.Size = New-Object System.Drawing.Size(200, 24)
+    $title.ForeColor = [System.Drawing.Color]::White
+    $title.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
+    $panel.Controls.Add($title)
+
+    $closeBtn = New-Btn 'X' 382 6 30 26
+    $closeBtn.Add_Click({ $form.Close() })
+    $panel.Controls.Add($closeBtn)
+
+    # Tabs
+    $tabNames = @('Timer', 'Clipboard', 'Music', 'Notes')
+    $tabBtns = @{}
+    $panels = @{}
+    $x = 14
+    foreach ($name in $tabNames) {
+        $tb = New-Btn $name $x 38 94 30
+        $tb.Tag = $name
+        $tabBtns[$name] = $tb
+        $panel.Controls.Add($tb)
+        $x += 100
+
+        $p = New-Object System.Windows.Forms.Panel
+        $p.Location = New-Object System.Drawing.Point(14, 76)
+        $p.Size = New-Object System.Drawing.Size(392, 168)
+        $p.BackColor = [System.Drawing.Color]::Black
+        $p.Visible = $false
+        $panels[$name] = $p
+        $panel.Controls.Add($p)
+    }
+
+    function Select-Tab($name) {
+        foreach ($n in $tabNames) {
+            $panels[$n].Visible = ($n -eq $name)
+            if ($n -eq $name) {
+                $tabBtns[$n].BackColor = [System.Drawing.Color]::FromArgb(10, 132, 255)
+            } else {
+                $tabBtns[$n].BackColor = [System.Drawing.Color]::FromArgb(28, 28, 30)
+            }
+        }
+    }
+    foreach ($name in $tabNames) {
+        $tabBtns[$name].Add_Click({ param($sender,$e) Select-Tab $sender.Tag })
+    }
+
+    # ---------- Timer tab ----------
+    $tp = $panels['Timer']
+    $timerDisplay = New-Object System.Windows.Forms.Label
+    $timerDisplay.Text = '00:00'
+    $timerDisplay.Location = New-Object System.Drawing.Point(0, 2)
+    $timerDisplay.Size = New-Object System.Drawing.Size(392, 44)
+    $timerDisplay.TextAlign = 'MiddleCenter'
+    $timerDisplay.ForeColor = [System.Drawing.Color]::White
+    $timerDisplay.Font = New-Object System.Drawing.Font('Segoe UI', 26, [System.Drawing.FontStyle]::Bold)
+    $tp.Controls.Add($timerDisplay)
+
+    $timerHint = New-Object System.Windows.Forms.Label
+    $timerHint.Text = 'Minute chuno, phir Start dabao.'
+    $timerHint.Location = New-Object System.Drawing.Point(0, 140)
+    $timerHint.Size = New-Object System.Drawing.Size(392, 22)
+    $timerHint.TextAlign = 'MiddleCenter'
+    $timerHint.ForeColor = [System.Drawing.Color]::FromArgb(170, 170, 170)
+    $timerHint.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $tp.Controls.Add($timerHint)
+
+    function Set-Countdown($minutes) {
+        $script:stopwatchMode = $false
+        $script:stopwatch.Reset()
+        $script:countdownLeft = [TimeSpan]::FromMinutes($minutes)
+        $script:countdownRunning = $false
+        $startBtn.Text = 'Start'
+        $timerDisplay.Text = Format-Time $script:countdownLeft
+        $timerHint.Text = 'Timer set ho gaya. Ab Start dabao.'
+    }
+
+    $px = 26
+    foreach ($m in @(1, 5, 10, 25)) {
+        $pb = New-Btn "$m min" $px 52 78 32
+        $pb.Tag = $m
+        $pb.Add_Click({ param($sender,$e) Set-Countdown ([double]$sender.Tag) })
+        $tp.Controls.Add($pb)
+        $px += 86
+    }
+
+    $customBox = New-Object System.Windows.Forms.TextBox
+    $customBox.Location = New-Object System.Drawing.Point(26, 94)
+    $customBox.Size = New-Object System.Drawing.Size(70, 30)
+    $customBox.Font = New-Object System.Drawing.Font('Segoe UI', 11)
+    $tp.Controls.Add($customBox)
+
+    $setBtn = New-Btn 'Set' 102 94 56 30
+    $setBtn.Add_Click({
+        $v = 0.0
+        if ([double]::TryParse($customBox.Text.Trim(), [ref]$v) -and $v -gt 0) {
+            Set-Countdown $v
+        } else {
+            $timerHint.Text = 'Minute sahi likho, jaise 7 ya 2.5'
+        }
+    })
+    $tp.Controls.Add($setBtn)
+
+    $startBtn = New-Btn 'Start' 166 94 84 30
+    $startBtn.BackColor = [System.Drawing.Color]::FromArgb(10, 132, 255)
+    $startBtn.Add_Click({
+        if ($script:stopwatchMode) {
+            if ($script:stopwatch.IsRunning) {
+                $script:stopwatch.Stop(); $startBtn.Text = 'Start'
+            } else {
+                $script:stopwatch.Start(); $startBtn.Text = 'Pause'
+            }
+            return
+        }
+        if ($script:countdownLeft -le [TimeSpan]::Zero) {
+            $timerHint.Text = 'Pehle minute chuno ya Set karo.'
+            return
+        }
+        $script:countdownRunning = -not $script:countdownRunning
+        $script:lastTick = Get-Date
+        if ($script:countdownRunning) { $startBtn.Text = 'Pause' } else { $startBtn.Text = 'Start' }
+    })
+    $tp.Controls.Add($startBtn)
+
+    $resetBtn = New-Btn 'Reset' 258 94 70 30
+    $resetBtn.Add_Click({
+        $script:countdownRunning = $false
+        $script:countdownLeft = [TimeSpan]::Zero
+        $script:stopwatch.Reset()
+        $startBtn.Text = 'Start'
+        $timerDisplay.Text = '00:00'
+    })
+    $tp.Controls.Add($resetBtn)
+
+    $swBtn = New-Btn 'Stopwatch' 334 94 58 30
+    $swBtn.Font = New-Object System.Drawing.Font('Segoe UI', 8)
+    $swBtn.Add_Click({
+        $script:stopwatchMode = -not $script:stopwatchMode
+        $script:countdownRunning = $false
+        $script:stopwatch.Reset()
+        $startBtn.Text = 'Start'
+        $timerDisplay.Text = '00:00'
+        if ($script:stopwatchMode) {
+            $timerHint.Text = 'Stopwatch mode: Start dabao.'
+        } else {
+            $timerHint.Text = 'Minute chuno, phir Start dabao.'
+        }
+    })
+    $tp.Controls.Add($swBtn)
+
+    # ---------- Clipboard tab ----------
+    $cp = $panels['Clipboard']
+    $clipList = New-Object System.Windows.Forms.ListBox
+    $clipList.Location = New-Object System.Drawing.Point(0, 0)
+    $clipList.Size = New-Object System.Drawing.Size(392, 132)
+    $clipList.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 20)
+    $clipList.ForeColor = [System.Drawing.Color]::White
+    $clipList.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+    $clipList.BorderStyle = 'None'
+    $cp.Controls.Add($clipList)
+
+    $clipHint = New-Object System.Windows.Forms.Label
+    $clipHint.Text = 'Jo copy karoge wo yahan aayega. Item par click = wapas copy.'
+    $clipHint.Location = New-Object System.Drawing.Point(0, 138)
+    $clipHint.Size = New-Object System.Drawing.Size(300, 22)
+    $clipHint.ForeColor = [System.Drawing.Color]::FromArgb(170, 170, 170)
+    $clipHint.Font = New-Object System.Drawing.Font('Segoe UI', 8)
+    $cp.Controls.Add($clipHint)
+
+    $clearBtn = New-Btn 'Saaf karo' 306 134 86 28
+    $clearBtn.Add_Click({
+        $script:clipHistory.Clear()
+        $clipList.Items.Clear()
+    })
+    $cp.Controls.Add($clearBtn)
+
+    $clipList.Add_SelectedIndexChanged({
+        if ($clipList.SelectedIndex -lt 0) { return }
+        try {
+            $item = [string]$script:clipHistory[$clipList.SelectedIndex]
+            $script:copyingFromHistory = $true
+            $script:lastClip = $item
+            [System.Windows.Forms.Clipboard]::SetText($item)
+        } catch { }
+        $clipList.ClearSelected()
+    })
+
+    function Looks-LikePassword($t) {
+        $t = $t.Trim()
+        if ($t.Length -eq 0) { return $true }
+        if ($t.Contains(' ') -or $t.Contains("`n")) { return $false }
+        if ($t -match '^\d{4,8}$') { return $true }
+        if ($t.Length -ge 8 -and $t.Length -le 64 -and
+            $t -cmatch '[A-Z]' -and $t -cmatch '[a-z]' -and $t -match '\d') { return $true }
+        return $false
+    }
+
+    # ---------- Music tab ----------
+    $mp = $panels['Music']
+    $musicHint = New-Object System.Windows.Forms.Label
+    $musicHint.Text = 'Jo gaana chal raha hai, usee ko control karo'
+    $musicHint.Location = New-Object System.Drawing.Point(0, 18)
+    $musicHint.Size = New-Object System.Drawing.Size(392, 24)
+    $musicHint.TextAlign = 'MiddleCenter'
+    $musicHint.ForeColor = [System.Drawing.Color]::FromArgb(170, 170, 170)
+    $musicHint.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+    $mp.Controls.Add($musicHint)
+
+    $prevBtn = New-Btn '<< Pichla' 36 66 100 48
+    $prevBtn.Add_Click({ [JharokhaKeys]::Send(0xB1) })
+    $mp.Controls.Add($prevBtn)
+
+    $playBtn = New-Btn 'Play / Pause' 146 66 100 48
+    $playBtn.BackColor = [System.Drawing.Color]::FromArgb(10, 132, 255)
+    $playBtn.Add_Click({ [JharokhaKeys]::Send(0xB3) })
+    $mp.Controls.Add($playBtn)
+
+    $nextBtn = New-Btn 'Agla >>' 256 66 100 48
+    $nextBtn.Add_Click({ [JharokhaKeys]::Send(0xB0) })
+    $mp.Controls.Add($nextBtn)
+
+    # ---------- Notes tab ----------
+    $np = $panels['Notes']
+    $notesBox = New-Object System.Windows.Forms.TextBox
+    $notesBox.Multiline = $true
+    $notesBox.ScrollBars = 'Vertical'
+    $notesBox.Location = New-Object System.Drawing.Point(0, 0)
+    $notesBox.Size = New-Object System.Drawing.Size(392, 132)
+    $notesBox.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 20)
+    $notesBox.ForeColor = [System.Drawing.Color]::White
+    $notesBox.Font = New-Object System.Drawing.Font('Segoe UI', 11)
+    $notesBox.BorderStyle = 'None'
+    if (Test-Path $notesPath) {
+        try { $notesBox.Text = [System.IO.File]::ReadAllText($notesPath) } catch { }
+    }
+    $np.Controls.Add($notesBox)
+
+    $notesStatus = New-Object System.Windows.Forms.Label
+    $notesStatus.Text = 'Likho, apne aap save ho jayega (sirf is PC par).'
+    $notesStatus.Location = New-Object System.Drawing.Point(0, 140)
+    $notesStatus.Size = New-Object System.Drawing.Size(392, 22)
+    $notesStatus.ForeColor = [System.Drawing.Color]::FromArgb(170, 170, 170)
+    $notesStatus.Font = New-Object System.Drawing.Font('Segoe UI', 8)
+    $np.Controls.Add($notesStatus)
+
+    $saveTimer = New-Object System.Windows.Forms.Timer
+    $saveTimer.Interval = 700
+    $saveTimer.Add_Tick({
+        $saveTimer.Stop()
+        try {
+            [System.IO.File]::WriteAllText($notesPath, $notesBox.Text)
+            $notesStatus.Text = 'Save ho gaya (sirf is PC par).'
+        } catch {
+            $notesStatus.Text = 'Save nahi ho paya, phir likh kar dekho.'
+        }
+    })
+    $notesBox.Add_TextChanged({
+        $notesStatus.Text = 'Save ho raha hai...'
+        $saveTimer.Stop(); $saveTimer.Start()
+    })
+
+    # ---------- Khulna / band hona ----------
+    function Expand-Panel {
+        if ($script:expanded) { return }
+        $script:expanded = $true
+        $collapsed.Visible = $false
+        $panel.Visible = $true
+        $form.Size = New-Object System.Drawing.Size(420, 262)
+        $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $form.Location = New-Object System.Drawing.Point([int](($s.Width - $form.Width) / 2), 0)
+    }
+    function Collapse-Panel {
+        if (-not $script:expanded) { return }
+        $script:expanded = $false
+        $panel.Visible = $false
+        $collapsed.Visible = $true
+        $form.Size = New-Object System.Drawing.Size(190, 34)
+        $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $form.Location = New-Object System.Drawing.Point([int](($s.Width - $form.Width) / 2), 0)
+    }
+    $collapsed.Add_Click({ Expand-Panel })
+    $form.Add_Click({ if (-not $script:expanded) { Expand-Panel } })
+
+    Select-Tab 'Timer'
+
+    # Har 200ms: mouse kahan hai, timer, ghadi, clipboard
+    $tick = New-Object System.Windows.Forms.Timer
+    $tick.Interval = 200
+    $tick.Add_Tick({
+        try {
+            $pos = [System.Windows.Forms.Cursor]::Position
+            $inside = $form.Bounds.Contains($pos)
+            if ($inside) {
+                $script:mouseOutSince = $null
+                if (-not $script:expanded) { Expand-Panel }
+            } elseif ($script:expanded -and -not $form.ContainsFocus) {
+                if ($null -eq $script:mouseOutSince) { $script:mouseOutSince = Get-Date }
+                elseif (((Get-Date) - $script:mouseOutSince).TotalMilliseconds -gt 700) {
+                    Collapse-Panel
+                    $script:mouseOutSince = $null
+                }
+            }
+
+            $now = Get-Date
+            if ($script:stopwatchMode -and $script:stopwatch.IsRunning) {
+                $timerDisplay.Text = Format-Time $script:stopwatch.Elapsed
+            } elseif ($script:countdownRunning) {
+                $elapsed = $now - $script:lastTick
+                if ($elapsed.TotalSeconds -gt 2) { $elapsed = [TimeSpan]::FromMilliseconds(200) }
+                $script:countdownLeft = $script:countdownLeft - $elapsed
+                if ($script:countdownLeft -le [TimeSpan]::Zero) {
+                    $script:countdownLeft = [TimeSpan]::Zero
+                    $script:countdownRunning = $false
+                    $startBtn.Text = 'Start'
+                    $timerDisplay.Text = '00:00'
+                    $timerHint.Text = 'Samay poora!'
+                    [System.Media.SystemSounds]::Exclamation.Play()
+                    Expand-Panel
+                    Select-Tab 'Timer'
+                } else {
+                    $timerDisplay.Text = Format-Time $script:countdownLeft
+                }
+            }
+            $script:lastTick = $now
+
+            if ($script:countdownRunning -or $script:countdownLeft -gt [TimeSpan]::Zero) {
+                $collapsed.Text = 'Timer ' + (Format-Time $script:countdownLeft)
+            } elseif ($script:stopwatchMode -and $script:stopwatch.IsRunning) {
+                $collapsed.Text = Format-Time $script:stopwatch.Elapsed
+            } else {
+                $collapsed.Text = $now.ToString('hh:mm tt')
+            }
+
+            # Clipboard history (password/OTP jaisi cheez nahi rakhi jati)
+            if ([System.Windows.Forms.Clipboard]::ContainsText()) {
+                $text = [System.Windows.Forms.Clipboard]::GetText()
+                if ($text -and $text.Trim().Length -gt 0 -and $text -ne $script:lastClip) {
+                    $script:lastClip = $text
+                    if ($script:copyingFromHistory) {
+                        $script:copyingFromHistory = $false
+                    } elseif (-not (Looks-LikePassword $text)) {
+                        $item = $text.Trim()
+                        if ($item.Length -gt 500) { $item = $item.Substring(0, 500) }
+                        [void]$script:clipHistory.Remove($item)
+                        $script:clipHistory.Insert(0, $item)
+                        while ($script:clipHistory.Count -gt 30) {
+                            $script:clipHistory.RemoveAt($script:clipHistory.Count - 1)
+                        }
+                        $clipList.Items.Clear()
+                        foreach ($h in $script:clipHistory) {
+                            $oneLine = ($h -replace '\s+', ' ')
+                            if ($oneLine.Length -gt 60) { $oneLine = $oneLine.Substring(0, 60) + '...' }
+                            [void]$clipList.Items.Add($oneLine)
+                        }
+                    }
+                }
+            }
+        } catch { }
+    })
+    $tick.Start()
+
+    [void]$form.ShowDialog()
+}
+catch {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show(
+            "Jharokha chalne me atka.`n`n" + $_.Exception.Message + "`n`nIs window ki screenshot Minu ko bhej do.",
+            'Jharokha') | Out-Null
+    } catch { }
+}
