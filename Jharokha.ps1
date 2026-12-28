@@ -1,9 +1,9 @@
-# Jharokha v0.5 - Bina Install wala notch (khud-update button ke saath)
+# Jharokha v0.6 - Bina Install wala notch (khud-update button ke saath)
 # Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
 # Band karna ho to khule panel me upar daayein X dabao.
 
 $ErrorActionPreference = 'Stop'
-$script:JharokhaVersion = '0.5'
+$script:JharokhaVersion = '0.6'
 $script:UpdateBase = 'https://raw.githubusercontent.com/aihellping-del/jharokha-notch/main/'
 
 try {
@@ -390,17 +390,18 @@ public static class JharokhaKeys {
     # Notch ki shakal - screen ke kinare se nikla hua, ghumaavdaar
     function Set-NotchShape {
         $w = $form.Width; $h = $form.Height
-        $flare = 30
-        $r = 20
-        if ($h -lt 60) { $flare = 36; $r = 14 }
+        if ($h -lt 60) { $flare = 22; $r = 12; $curve = 16 }
+        else { $flare = 26; $r = 20; $curve = 34 }
         $path = New-Object System.Drawing.Drawing2D.GraphicsPath
         $path.StartFigure()
         $path.AddLine(0, 0, $w, 0)
-        $path.AddBezier($w, 0, $w, [int]($h * 0.45), ($w - $flare), [int]($h * 0.5), ($w - $flare), ($h - $r))
-        $path.AddArc(($w - $flare - $r), ($h - 2 * $r), (2 * $r), (2 * $r), 0, 90)
+        $path.AddBezier($w, 0, ($w - 4), [int]($curve * 0.7), ($w - $flare), $curve, ($w - $flare), ($curve + 4))
+        $path.AddLine(($w - $flare), ($curve + 4), ($w - $flare), ($h - $r))
+        $path.AddArc(($w - $flare - 2 * $r), ($h - 2 * $r), (2 * $r), (2 * $r), 0, 90)
         $path.AddLine(($w - $flare - $r), $h, ($flare + $r), $h)
         $path.AddArc($flare, ($h - 2 * $r), (2 * $r), (2 * $r), 90, 90)
-        $path.AddBezier($flare, ($h - $r), $flare, [int]($h * 0.5), 0, [int]($h * 0.45), 0, 0)
+        $path.AddLine($flare, ($h - $r), $flare, ($curve + 4))
+        $path.AddBezier($flare, ($curve + 4), $flare, $curve, 4, [int]($curve * 0.7), 0, 0)
         $path.CloseFigure()
         $script:notchPath = $path
         $form.Region = New-Object System.Drawing.Region($path)
