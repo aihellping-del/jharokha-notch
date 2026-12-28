@@ -1,9 +1,9 @@
-# Jharokha v0.4 - Bina Install wala notch (khud-update button ke saath)
+# Jharokha v0.5 - Bina Install wala notch (khud-update button ke saath)
 # Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
 # Band karna ho to khule panel me upar daayein X dabao.
 
 $ErrorActionPreference = 'Stop'
-$script:JharokhaVersion = '0.4'
+$script:JharokhaVersion = '0.5'
 $script:UpdateBase = 'https://raw.githubusercontent.com/aihellping-del/jharokha-notch/main/'
 
 try {
@@ -390,9 +390,9 @@ public static class JharokhaKeys {
     # Notch ki shakal - screen ke kinare se nikla hua, ghumaavdaar
     function Set-NotchShape {
         $w = $form.Width; $h = $form.Height
-        $flare = 18
-        $r = 16
-        if ($h -lt 60) { $flare = 14; $r = 12 }
+        $flare = 30
+        $r = 20
+        if ($h -lt 60) { $flare = 36; $r = 14 }
         $path = New-Object System.Drawing.Drawing2D.GraphicsPath
         $path.StartFigure()
         $path.AddLine(0, 0, $w, 0)
@@ -402,7 +402,9 @@ public static class JharokhaKeys {
         $path.AddArc($flare, ($h - 2 * $r), (2 * $r), (2 * $r), 90, 90)
         $path.AddBezier($flare, ($h - $r), $flare, [int]($h * 0.5), 0, [int]($h * 0.45), 0, 0)
         $path.CloseFigure()
+        $script:notchPath = $path
         $form.Region = New-Object System.Drawing.Region($path)
+        $form.Invalidate()
     }
 
     # ---------- Khulna / band hona ----------
@@ -428,6 +430,18 @@ public static class JharokhaKeys {
     }
     $collapsed.Add_Click({ Expand-Panel })
     $form.Add_Click({ if (-not $script:expanded) { Expand-Panel } })
+
+
+    # Kinare par halki safed rekha, photo jaisi
+    $form.Add_Paint({
+        param($sender, $e)
+        if ($script:notchPath) {
+            $e.Graphics.SmoothingMode = 'AntiAlias'
+            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(110, 255, 255, 255), 1)
+            $e.Graphics.DrawPath($pen, $script:notchPath)
+            $pen.Dispose()
+        }
+    })
 
     Select-Tab 'Timer'
     Set-NotchShape
@@ -465,7 +479,19 @@ public static class JharokhaKeys {
                     $timerHint.Text = 'Samay poora!'
                     [System.Media.SystemSounds]::Exclamation.Play()
                     Expand-Panel
-                    Select-Tab 'Timer'
+                
+    # Kinare par halki safed rekha, photo jaisi
+    $form.Add_Paint({
+        param($sender, $e)
+        if ($script:notchPath) {
+            $e.Graphics.SmoothingMode = 'AntiAlias'
+            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(110, 255, 255, 255), 1)
+            $e.Graphics.DrawPath($pen, $script:notchPath)
+            $pen.Dispose()
+        }
+    })
+
+    Select-Tab 'Timer'
     Set-NotchShape
                 } else {
                     $timerDisplay.Text = Format-Time $script:countdownLeft
