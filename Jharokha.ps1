@@ -1,9 +1,9 @@
-# Jharokha v1.0 - Theme system: Pure Black / Notch / Jade / Breathe - Bina Install wala notch (khud-update button ke saath)
+# Jharokha v1.1 - Phase 2 Live Activities settings - Bina Install wala notch (khud-update button ke saath)
 # Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
 # Band karna ho to khule panel me upar daayein X dabao.
 
 $ErrorActionPreference = 'Stop'
-$script:JharokhaVersion = '1.0'
+$script:JharokhaVersion = '1.1'
 $script:UpdateBase = 'https://raw.githubusercontent.com/aihellping-del/jharokha-notch/main/'
 
 try {
@@ -35,11 +35,16 @@ public static class JharokhaKeys {
     $notesPath = Join-Path $notesDir 'notes.txt'
     $settingsPath = Join-Path $notesDir 'settings.json'
     $script:theme = 'Notch'
+    $script:live = @{ nowPlaying=$true; browserMedia=$true; lyrics=$true; charging=$true; bluetooth=$true; lowBattery=$true; clipCopied=$true; hideClip=$false; runningTimers=$true; timers=$true; calendar=$true; musicColor='Green'; beat='Simple' }
     if (Test-Path $settingsPath) {
-        try { $script:theme = (Get-Content $settingsPath -Raw | ConvertFrom-Json).theme } catch { }
+        try {
+            $saved = Get-Content $settingsPath -Raw | ConvertFrom-Json
+            if ($saved.theme) { $script:theme = $saved.theme }
+            if ($saved.live) { foreach ($p in $saved.live.PSObject.Properties) { $script:live[$p.Name] = $p.Value } }
+        } catch { }
     }
     function Save-Settings {
-        try { @{ theme = $script:theme } | ConvertTo-Json | Set-Content $settingsPath } catch { }
+        try { @{ theme = $script:theme; live = $script:live } | ConvertTo-Json -Depth 4 | Set-Content $settingsPath } catch { }
     }
 
     $script:expanded = $false
@@ -147,17 +152,17 @@ public static class JharokhaKeys {
     })
 
     # Tabs
-    $tabNames = @('Timer', 'Clipboard', 'Music', 'Notes', 'Theme')
+    $tabNames = @('Timer', 'Clipboard', 'Music', 'Notes', 'Theme', 'Live')
     $tabBtns = @{}
     $panels = @{}
     $x = 14
     foreach ($name in $tabNames) {
-        $tb = New-Btn $name $x 38 74 30
+        $tb = New-Btn $name $x 38 61 30
         $tb.Font = New-Object System.Drawing.Font('Segoe UI', 9)
         $tb.Tag = $name
         $tabBtns[$name] = $tb
         $panel.Controls.Add($tb)
-        $x += 79
+        $x += 66
 
         $p = New-Object System.Windows.Forms.Panel
         $p.Location = New-Object System.Drawing.Point(14, 76)
@@ -437,6 +442,62 @@ public static class JharokhaKeys {
         $form.Invalidate()
     }
 
+
+    # ---------- Live Activities settings ----------
+    $lp = $panels['Live']
+    $liveTitle = New-Object System.Windows.Forms.Label
+    $liveTitle.Text = 'Live Activities - kaun si ghatna notch khole'
+    $liveTitle.Location = New-Object System.Drawing.Point(0, 0)
+    $liveTitle.Size = New-Object System.Drawing.Size(392, 20)
+    $liveTitle.TextAlign = 'MiddleCenter'
+    $liveTitle.ForeColor = [System.Drawing.Color]::White
+    $liveTitle.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $lp.Controls.Add($liveTitle)
+    $liveScroll = New-Object System.Windows.Forms.Panel
+    $liveScroll.Location = New-Object System.Drawing.Point(0, 22)
+    $liveScroll.Size = New-Object System.Drawing.Size(392, 146)
+    $liveScroll.AutoScroll = $true
+    $liveScroll.BackColor = [System.Drawing.Color]::Black
+    $lp.Controls.Add($liveScroll)
+    $liveItems = @(
+        @('nowPlaying','Now Playing','Chal raha gaana notch me'),
+        @('browserMedia','Browser Media','Browser ka video/gaana notch me'),
+        @('lyrics','Lyrics','Gaane ke bol, jab milein'),
+        @('charging','Battery Charging','Charger lage/hate/full ho to batao'),
+        @('bluetooth','Bluetooth Devices','Juda device batao'),
+        @('lowBattery','Low Battery 30%','Device battery kam ho to ek baar batao'),
+        @('clipCopied','Clipboard Copied','Copy karne par chhoti pushti'),
+        @('hideClip','Hide Copied Text','Asli text ki jagah sirf Text/Image'),
+        @('runningTimers','Running Timers','Chalta timer band notch par'),
+        @('timers','Timers','Timer poora ho to batao'),
+        @('calendar','Calendar Alerts','Aane wale event ki chetaavni')
+    )
+    $ly = 2
+    foreach ($item in $liveItems) {
+        $key = $item[0]
+        $lab = New-Object System.Windows.Forms.Label
+        $lab.Text = $item[1] + ' - ' + $item[2]
+        $lab.Location = New-Object System.Drawing.Point(4, ($ly + 4))
+        $lab.Size = New-Object System.Drawing.Size(300, 20)
+        $lab.ForeColor = [System.Drawing.Color]::White
+        $lab.Font = New-Object System.Drawing.Font('Segoe UI', 8)
+        $liveScroll.Controls.Add($lab)
+        $tog = New-Btn '' 312 $ly 62 26
+        $tog.Tag = $key
+        $tog.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+        if ($script:live[$key]) { $tog.Text = 'ON'; $tog.BackColor = [System.Drawing.Color]::FromArgb(48, 209, 88) }
+        else { $tog.Text = 'OFF'; $tog.BackColor = [System.Drawing.Color]::FromArgb(58, 58, 62) }
+        $tog.Add_Click({ param($sender,$e)
+            $k = $sender.Tag
+            $script:live[$k] = -not $script:live[$k]
+            Save-Settings
+            if ($script:live[$k]) { $sender.Text = 'ON'; $sender.BackColor = [System.Drawing.Color]::FromArgb(48, 209, 88) }
+            else { $sender.Text = 'OFF'; $sender.BackColor = [System.Drawing.Color]::FromArgb(58, 58, 62) }
+        })
+        $liveScroll.Controls.Add($tog)
+        $ly += 30
+    }
+
     # Notch ki shakal - screen ke kinare se nikla hua, ghumaavdaar
     function Set-NotchShape {
         $w = $form.Width; $h = $form.Height
@@ -620,6 +681,7 @@ public static class JharokhaKeys {
                         while ($script:clipHistory.Count -gt 30) {
                             $script:clipHistory.RemoveAt($script:clipHistory.Count - 1)
                         }
+                        if ($script:live.clipCopied) { $collapsed.Text = 'Copy ho gaya' }
                         $clipList.Items.Clear()
                         foreach ($h in $script:clipHistory) {
                             $oneLine = ($h -replace '\s+', ' ')
