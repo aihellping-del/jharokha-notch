@@ -124,7 +124,8 @@ public static class JharokhaKeys {
                     $self = $PSCommandPath
                     Copy-Item $self ($self + '.purana') -Force
                     Copy-Item $tmpFile $self -Force
-                    Start-Process 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File', $self)
+                    $relaunch = "Start-Sleep -Seconds 1; & '$self'"
+                    Start-Process 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command', $relaunch)
                     $form.Close()
                     return
                 }
