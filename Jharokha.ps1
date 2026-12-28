@@ -1,9 +1,9 @@
-# Jharokha v1.1 - Phase 2 Live Activities settings - Bina Install wala notch (khud-update button ke saath)
+# Jharokha v1.2 - Phase 2 theek se: music color, beat, charging, hide text - Bina Install wala notch (khud-update button ke saath)
 # Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
 # Band karna ho to khule panel me upar daayein X dabao.
 
 $ErrorActionPreference = 'Stop'
-$script:JharokhaVersion = '1.1'
+$script:JharokhaVersion = '1.2'
 $script:UpdateBase = 'https://raw.githubusercontent.com/aihellping-del/jharokha-notch/main/'
 
 try {
@@ -498,6 +498,54 @@ public static class JharokhaKeys {
         $ly += 30
     }
 
+
+    # Music color + Beat, Live list ke neeche
+    $colorLab = New-Object System.Windows.Forms.Label
+    $colorLab.Text = 'Music Color'
+    $colorLab.Location = New-Object System.Drawing.Point(4, ($ly + 6))
+    $colorLab.Size = New-Object System.Drawing.Size(200, 20)
+    $colorLab.ForeColor = [System.Drawing.Color]::White
+    $colorLab.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $liveScroll.Controls.Add($colorLab)
+    $ly += 28
+    $colorMap = @{ 'White'='255,255,255'; 'Red'='255,59,48'; 'Pink'='255,45,120'; 'Purple'='175,82,222'; 'Blue'='10,132,255'; 'Cyan'='100,210,255'; 'Green'='48,209,88'; 'Yellow'='255,214,10' }
+    $cx2 = 4
+    foreach ($cn in @('White','Red','Pink','Purple','Blue','Cyan','Green','Yellow')) {
+        $parts = $colorMap[$cn].Split(',')
+        $cb = New-Btn '' $cx2 $ly 34 26
+        $cb.BackColor = [System.Drawing.Color]::FromArgb([int]$parts[0], [int]$parts[1], [int]$parts[2])
+        $cb.Tag = $cn
+        $cb.Add_Click({ param($sender,$e) $script:live.musicColor = $sender.Tag; Save-Settings; $colorLab.Text = 'Music Color: ' + $sender.Tag })
+        $liveScroll.Controls.Add($cb)
+        $cx2 += 40
+    }
+    $customBtn = New-Btn 'Custom...' 326 $ly 52 26
+    $customBtn.Font = New-Object System.Drawing.Font('Segoe UI', 8)
+    $customBtn.Add_Click({
+        $dlg = New-Object System.Windows.Forms.ColorDialog
+        if ($dlg.ShowDialog() -eq 'OK') {
+            $script:live.musicColor = ('{0},{1},{2}' -f $dlg.Color.R, $dlg.Color.G, $dlg.Color.B)
+            Save-Settings
+            $colorLab.Text = 'Music Color: Custom'
+        }
+    })
+    $liveScroll.Controls.Add($customBtn)
+    $ly += 34
+    $beatLab = New-Object System.Windows.Forms.Label
+    $beatLab.Text = 'Beat'
+    $beatLab.Location = New-Object System.Drawing.Point(4, ($ly + 4))
+    $beatLab.Size = New-Object System.Drawing.Size(80, 20)
+    $beatLab.ForeColor = [System.Drawing.Color]::White
+    $beatLab.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $liveScroll.Controls.Add($beatLab)
+    foreach ($bn in @('Simple','Live')) {
+        $bb = New-Btn $bn (90 + $(if ($bn -eq 'Live') { 84 } else { 0 })) $ly 80 26
+        $bb.Tag = $bn
+        if ($script:live.beat -eq $bn) { $bb.BackColor = [System.Drawing.Color]::FromArgb(10, 132, 255) }
+        $bb.Add_Click({ param($sender,$e) $script:live.beat = $sender.Tag; Save-Settings })
+        $liveScroll.Controls.Add($bb)
+    }
+
     # Notch ki shakal - screen ke kinare se nikla hua, ghumaavdaar
     function Set-NotchShape {
         $w = $form.Width; $h = $form.Height
@@ -600,6 +648,16 @@ public static class JharokhaKeys {
             }
 
             if ($script:theme -eq 'Breathe' -or ($script:theme -eq 'Jade' -and -not $script:expanded)) { $form.Invalidate() }
+            if ($script:live.charging) {
+                $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
+                $chargingNow = ($ps.PowerLineStatus -eq 'Online')
+                if ($null -ne $script:wasCharging -and $chargingNow -ne $script:wasCharging) {
+                    $pct = [int]($ps.BatteryLifePercent * 100)
+                    if ($chargingNow) { $collapsed.Text = "Charging $pct%" } else { $collapsed.Text = "Charger hata $pct%" }
+                    Expand-Panel
+                }
+                $script:wasCharging = $chargingNow
+            }
             $now = Get-Date
             if ($script:stopwatchMode -and $script:stopwatch.IsRunning) {
                 $timerDisplay.Text = Format-Time $script:stopwatch.Elapsed
@@ -684,7 +742,7 @@ public static class JharokhaKeys {
                         if ($script:live.clipCopied) { $collapsed.Text = 'Copy ho gaya' }
                         $clipList.Items.Clear()
                         foreach ($h in $script:clipHistory) {
-                            $oneLine = ($h -replace '\s+', ' ')
+                            if ($script:live.hideClip) { $oneLine = 'Text' } else { $oneLine = ($h -replace '\s+', ' ') }
                             if ($oneLine.Length -gt 60) { $oneLine = $oneLine.Substring(0, 60) + '...' }
                             [void]$clipList.Items.Add($oneLine)
                         }
