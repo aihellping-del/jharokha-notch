@@ -1,8 +1,10 @@
-# Jharokha v0.2 - Bina Install wala notch
+# Jharokha v0.3 - Bina Install wala notch (khud-update button ke saath)
 # Windows ke apne PowerShell par chalta hai. Kuch download/install nahi karna.
 # Band karna ho to khule panel me upar daayein X dabao.
 
 $ErrorActionPreference = 'Stop'
+$script:JharokhaVersion = '0.3'
+$script:UpdateBase = 'https://raw.githubusercontent.com/aihellping-del/jharokha-notch/main/'
 
 try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -90,7 +92,7 @@ public static class JharokhaKeys {
     $form.Controls.Add($panel)
 
     $title = New-Object System.Windows.Forms.Label
-    $title.Text = 'Jharokha'
+    $title.Text = 'Jharokha v' + $script:JharokhaVersion
     $title.Location = New-Object System.Drawing.Point(14, 8)
     $title.Size = New-Object System.Drawing.Size(200, 24)
     $title.ForeColor = [System.Drawing.Color]::White
@@ -100,6 +102,39 @@ public static class JharokhaKeys {
     $closeBtn = New-Btn 'X' 382 6 30 26
     $closeBtn.Add_Click({ $form.Close() })
     $panel.Controls.Add($closeBtn)
+
+    $updateBtn = New-Btn 'Update' 296 6 80 26
+    $updateBtn.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $panel.Controls.Add($updateBtn)
+    $updateBtn.Add_Click({
+        $updateBtn.Text = 'Dekh raha...'
+        $updateBtn.Enabled = $false
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            $remote = (Invoke-WebRequest -Uri ($script:UpdateBase + 'version.txt') -UseBasicParsing -TimeoutSec 15).Content.Trim()
+            if ([version]$remote -le [version]$script:JharokhaVersion) {
+                [System.Windows.Forms.MessageBox]::Show("Tumhare paas sabse naya version hai (v$script:JharokhaVersion).", 'Jharokha') | Out-Null
+            } else {
+                $yes = [System.Windows.Forms.MessageBox]::Show("Naya version v$remote aa gaya hai.`nAbhi update karun? Jharokha band hokar naye version se khulega.", 'Jharokha Update', 'YesNo')
+                if ($yes -eq 'Yes') {
+                    $tmpFile = Join-Path $env:TEMP 'Jharokha-naya.ps1'
+                    Invoke-WebRequest -Uri ($script:UpdateBase + 'Jharokha.ps1') -UseBasicParsing -TimeoutSec 30 -OutFile $tmpFile
+                    $code = [System.IO.File]::ReadAllText($tmpFile)
+                    if ($code -notmatch 'JharokhaVersion') { throw 'Download ki file sahi nahi lagi, update rok diya.' }
+                    $self = $PSCommandPath
+                    Copy-Item $self ($self + '.purana') -Force
+                    Copy-Item $tmpFile $self -Force
+                    Start-Process 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File', $self)
+                    $form.Close()
+                    return
+                }
+            }
+        } catch {
+            [System.Windows.Forms.MessageBox]::Show("Update nahi ho paya. Internet check karo.`n`n" + $_.Exception.Message, 'Jharokha') | Out-Null
+        }
+        $updateBtn.Text = 'Update'
+        $updateBtn.Enabled = $true
+    })
 
     # Tabs
     $tabNames = @('Timer', 'Clipboard', 'Music', 'Notes')
